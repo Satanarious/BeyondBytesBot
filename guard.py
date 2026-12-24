@@ -119,6 +119,16 @@ async def _checks_pass(update: Update, context: ContextTypes.DEFAULT_TYPE, chat)
     return True
 
 
+async def check_admin(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Public admin gate for commands and inline-management callbacks."""
+    chat = update.effective_chat
+    if chat is None:
+        return False
+    if chat.type == "channel":
+        return False
+    return await _checks_pass(update, context, chat)
+
+
 def admin_command(block_result=None):
     """Decorator: restrict a command handler to the locked group + admins.
 
@@ -127,12 +137,7 @@ def admin_command(block_result=None):
     """
     def deco(fn):
         async def wrapper(update, context):
-            chat = update.effective_chat
-            if chat is None:
-                return block_result
-            if chat.type == "channel":
-                return None  # silently ignore channel posts from other channels
-            if not await _checks_pass(update, context, chat):
+            if not await check_admin(update, context):
                 return block_result
             return await fn(update, context)
         wrapper.__name__ = getattr(fn, "__name__", "admin_command")

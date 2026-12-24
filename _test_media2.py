@@ -238,7 +238,7 @@ async def main():
     print("TEST10 PASS: gates + usage hint intact")
 
     names = [next(iter(h.commands)) for h in media.build_handlers()]
-    assert set(names) == {"anime", "eac", "comic", "book", "books", "comics"}, names
+    assert set(names) == {"anime", "eac", "comic", "book", "books", "comics", "tmdb", "movies", "movie"}, names
     print("TEST11 PASS: alias set", names)
 
     print("ALL TAP-THROUGH TESTS OK")
