@@ -201,6 +201,69 @@ def _announcement_html(giveaway):
     return "\n".join(lines)
 
 
+def _plain_excerpt(value, limit):
+    """Shorten plain text before escaping it, never the rendered HTML."""
+    text = " ".join(str(value or "").split())
+    if limit <= 0:
+        return ""
+    if len(text) <= limit:
+        return text
+    if limit == 1:
+        return "…"
+    return text[:limit - 1].rstrip() + "…"
+
+
+def _photo_caption(giveaway):
+    announcement = _announcement_html(giveaway)
+    if len(announcement) <= 1000:
+        return announcement
+
+    def compact_caption(description_limit, name_limit, prize_limit, include_prize_names=True):
+        prizes = db.prizes_for_raffle(giveaway["id"])
+        winners_count = giveaway.get("winners_count") or 1
+        name = _plain_excerpt(giveaway["name"], name_limit)
+        lines = [f"🎁 <b>{html.escape(name)}</b>"]
+        description = _plain_excerpt(giveaway.get("description"), description_limit)
+        if description:
+            lines.extend(["", html.escape(description)])
+        if len(prizes) > 1 or (prizes and prizes[0]["quantity"] > 1):
+            lines.extend(["", "<b>Prizes</b>"])
+            if include_prize_names:
+                for prize in prizes:
+                    title = _plain_excerpt(prize["title"], prize_limit)
+                    lines.append(f"• {html.escape(title)} — <b>{prize['quantity']} winner(s)</b>")
+            else:
+                lines.append(f"• {len(prizes)} prize(s) — <b>{winners_count} total winner(s)</b>")
+        lines.extend([
+            "",
+            f"🏆 Winners: <b>{winners_count}</b>",
+            f"🎟 Participants: <b>{db.participant_count(giveaway['id'])}</b>",
+        ])
+        if giveaway["status"] == "scheduled":
+            lines.append(f"🚀 Starts: <b>{giveaway['starts_at'][:16]} UTC</b>")
+        lines.append(f"⏳ Ends: <b>{giveaway['ends_at'][:16]} UTC</b>")
+        if giveaway.get("claim_minutes"):
+            lines.append(f"📨 Winners must claim within <b>{humanize_duration(giveaway['claim_minutes'] * 60)}</b>.")
+        if giveaway.get("exclude_admins"):
+            lines.append("👥 Group administrators are excluded.")
+        lines.extend([
+            "",
+            "🏁 <b>Draw complete — see the result announcement below.</b>" if giveaway["status"] == "finished"
+            else "Tap <b>Join</b> to enter or <b>Leave</b> before the draw.",
+            "<blockquote expandable>🔐 <b>Fair-draw commitment (SHA256 of the secret seed)</b>\n"
+            f"<code>{giveaway.get('draw_commitment') or ''}</code></blockquote>",
+        ])
+        return "\n".join(lines)
+
+    # Progressively condense user-controlled fields while retaining the full commitment.
+    for name_limit, prize_limit in ((120, 48), (80, 32), (40, 16), (20, 8)):
+        for description_limit in (350, 200, 100, 0):
+            caption = compact_caption(description_limit, name_limit, prize_limit)
+            if len(caption) <= 1000:
+                return caption
+    return compact_caption(0, 12, 0, include_prize_names=False)
+
+
 def _join_keyboard(giveaway_id):
     return InlineKeyboardMarkup([[
         InlineKeyboardButton("🎟 Join", callback_data=f"rjoin:{giveaway_id}"),
@@ -621,27 +684,18 @@ async def _create_giveaway(bot, job_queue, chat, draft):
 
 async def _publish_announcement(bot, giveaway):
     thread = _thread_for(giveaway)
-    text = _announcement_html(giveaway)
     keyboard = _join_keyboard(giveaway["id"])
-    photo_message = None
     if giveaway.get("image_file_id"):
-        photo_message = await bot.send_photo(
+        sent = await bot.send_photo(
             chat_id=giveaway["chat_id"], photo=giveaway["image_file_id"],
-            caption=f"🎁 <b>{html.escape(giveaway['name'])}</b>"[:1000],
-            parse_mode=ParseMode.HTML, message_thread_id=thread,
-        )
-    try:
-        sent = await bot.send_message(
-            chat_id=giveaway["chat_id"], text=text, parse_mode=ParseMode.HTML,
+            caption=_photo_caption(giveaway), parse_mode=ParseMode.HTML,
             message_thread_id=thread, reply_markup=keyboard,
         )
-    except Exception:
-        if photo_message:
-            try:
-                await bot.delete_message(chat_id=giveaway["chat_id"], message_id=photo_message.message_id)
-            except Exception:
-                pass
-        raise
+    else:
+        sent = await bot.send_message(
+            chat_id=giveaway["chat_id"], text=_announcement_html(giveaway),
+            parse_mode=ParseMode.HTML, message_thread_id=thread, reply_markup=keyboard,
+        )
     db.set_announcement_message(giveaway["id"], sent.message_id)
     db.add_audit(giveaway["id"], "announcement_posted", details={"message_id": sent.message_id})
     return sent
@@ -732,7 +786,10 @@ async def refresh_announcement_job(context):
         "parse_mode": ParseMode.HTML, "reply_markup": _join_keyboard(gid),
     }
     try:
-        await context.bot.edit_message_text(text=_announcement_html(giveaway), **kwargs)
+        if giveaway.get("image_file_id"):
+            await context.bot.edit_message_caption(caption=_photo_caption(giveaway), **kwargs)
+        else:
+            await context.bot.edit_message_text(text=_announcement_html(giveaway), **kwargs)
     except Exception as exc:
         log.debug("announcement refresh skipped for %s: %s", gid, exc)
 
@@ -803,11 +860,14 @@ async def _perform_draw_unsafe(bot, job_queue, giveaway_id):
     giveaway = db.get_raffle(giveaway_id)
     try:
         if giveaway.get("announcement_message_id"):
-            await bot.edit_message_text(
-                chat_id=giveaway["chat_id"], message_id=giveaway["announcement_message_id"],
-                text=_announcement_html(giveaway), parse_mode=ParseMode.HTML,
-                reply_markup=None,
-            )
+            kwargs = {
+                "chat_id": giveaway["chat_id"], "message_id": giveaway["announcement_message_id"],
+                "parse_mode": ParseMode.HTML, "reply_markup": None,
+            }
+            if giveaway.get("image_file_id"):
+                await bot.edit_message_caption(caption=_photo_caption(giveaway), **kwargs)
+            else:
+                await bot.edit_message_text(text=_announcement_html(giveaway), **kwargs)
     except Exception as exc:
         log.debug("could not close giveaway announcement %s: %s", giveaway_id, exc)
     for winner in db.active_winners(giveaway_id):

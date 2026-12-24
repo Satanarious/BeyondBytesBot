@@ -2,6 +2,7 @@ import asyncio
 import hashlib
 import unittest
 from datetime import datetime, timedelta, timezone
+from html.parser import HTMLParser
 from types import SimpleNamespace
 
 import db
@@ -12,10 +13,25 @@ from tests.common import DatabaseMixin
 class FakeBot:
     def __init__(self):
         self.messages = []
+        self.photos = []
+        self.caption_edits = []
+        self.text_edits = []
 
     async def send_message(self, **kwargs):
         self.messages.append(kwargs)
         return SimpleNamespace(message_id=1000 + len(self.messages))
+
+    async def send_photo(self, **kwargs):
+        self.photos.append(kwargs)
+        return SimpleNamespace(message_id=2000 + len(self.photos))
+
+    async def edit_message_caption(self, **kwargs):
+        self.caption_edits.append(kwargs)
+        return True
+
+    async def edit_message_text(self, **kwargs):
+        self.text_edits.append(kwargs)
+        return True
 
     async def edit_message_reply_markup(self, **kwargs):
         return True
@@ -38,11 +54,26 @@ class FakeQueue:
         return self.items
 
 
+class BalancedHTMLParser(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.stack = []
+
+    def handle_starttag(self, tag, attrs):
+        self.stack.append(tag)
+
+    def handle_endtag(self, tag):
+        if not self.stack or self.stack.pop() != tag:
+            raise ValueError(f"Unbalanced closing tag: {tag}")
+
+
 def make_giveaway(winners=2, participants=5, **overrides):
     now = datetime.now(timezone.utc)
     prizes = overrides.pop("prizes", [{"title": "Grand prize", "quantity": winners}])
+    description = overrides.pop("description", "Description")
+    image_file_id = overrides.pop("image_file_id", None)
     gid = db.create_raffle(
-        -100, 7, "Test giveaway", "Description", None, "join",
+        -100, 7, "Test giveaway", description, image_file_id, "join",
         (now + timedelta(hours=1)).isoformat(),
         starts_at=(now - timedelta(minutes=1)).isoformat(),
         winners_count=winners, prizes=prizes, **overrides,
@@ -61,6 +92,61 @@ class GiveawayTests(DatabaseMixin, unittest.IsolatedAsyncioTestCase):
         prizes = giveaway._parse_prizes("Keyboard | 2\nMouse\nHeadset | 1")
         self.assertEqual(sum(p["quantity"] for p in prizes), 4)
         self.assertIsNone(giveaway._parse_prizes("Prize | nope"))
+
+    async def test_photo_announcement_is_one_message(self):
+        gid = make_giveaway(image_file_id="photo-file")
+        raffle = db.get_raffle(gid)
+        bot = FakeBot()
+
+        sent = await giveaway._publish_announcement(bot, raffle)
+
+        self.assertEqual(len(bot.photos), 1)
+        self.assertEqual(len(bot.messages), 0)
+        photo = bot.photos[0]
+        self.assertIn("Description", photo["caption"])
+        self.assertIn(raffle["draw_commitment"], photo["caption"])
+        self.assertEqual(
+            photo["reply_markup"].to_dict(),
+            giveaway._join_keyboard(gid).to_dict(),
+        )
+        self.assertEqual(db.get_raffle(gid)["announcement_message_id"], sent.message_id)
+
+    def test_long_photo_caption_is_safe_and_balanced(self):
+        prizes = [
+            {"title": f"Prize {index} " + "<&>" * 30, "quantity": 1}
+            for index in range(10)
+        ]
+        gid = make_giveaway(
+            winners=10, participants=0, prizes=prizes, image_file_id="photo-file",
+            description="Long <description> & important details. " * 80,
+        )
+        raffle = db.get_raffle(gid)
+
+        caption = giveaway._photo_caption(raffle)
+
+        self.assertLessEqual(len(caption), 1000)
+        self.assertEqual(len(raffle["draw_commitment"]), 64)
+        self.assertIn(raffle["draw_commitment"], caption)
+        parser = BalancedHTMLParser()
+        parser.feed(caption)
+        parser.close()
+        self.assertEqual(parser.stack, [])
+
+    async def test_photo_refresh_and_draw_edit_the_caption(self):
+        gid = make_giveaway(image_file_id="photo-file")
+        bot = FakeBot()
+        await giveaway._publish_announcement(bot, db.get_raffle(gid))
+        context = SimpleNamespace(
+            bot=bot, job=SimpleNamespace(data={"raffle_id": gid}),
+        )
+
+        await giveaway.refresh_announcement_job(context)
+        await giveaway.perform_draw(bot, None, gid)
+
+        self.assertEqual(len(bot.caption_edits), 2)
+        self.assertEqual(len(bot.text_edits), 0)
+        self.assertIsNone(bot.caption_edits[-1]["reply_markup"])
+        self.assertIn(db.get_raffle(gid)["draw_commitment"], bot.caption_edits[-1]["caption"])
 
     async def test_atomic_multiwinner_draw_and_verification_data(self):
         gid = make_giveaway(winners=2, participants=5)
