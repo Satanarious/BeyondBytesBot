@@ -42,8 +42,8 @@ python -m venv .venv
 # Windows: .venv\Scripts\activate
 # Linux/macOS: source .venv/bin/activate
 pip install -r requirements.txt
-copy .env.example .env       # Linux/macOS: cp .env.example .env
-# Edit .env and set BOT_TOKEN.
+# A missing .env is created automatically from .env.example on startup.
+# You can also copy it manually if you prefer to edit it before the first run.
 python bot.py
 ```
 
@@ -164,7 +164,11 @@ Do not enable private-network fetching on a bot exposed to untrusted administrat
 
 ## Data, upgrades, and backups
 
-The database migrates in place when `python bot.py` starts. Legacy subscriptions, seen links, giveaways, participants, and pending articles are retained. Back up before deploying a major upgrade:
+On startup, BBbot creates `data/` if necessary and copies `.env.example` to `.env` only when `.env` is missing. Existing configuration is never overwritten. After a valid bot token is configured, `db.init_db()` creates `data/bbbot.db` and all required tables automatically, or migrates the existing database in place.
+
+Only `data/.gitkeep` is tracked in the open-source repository. The real `.env`, database, SQLite sidecar files, and other runtime data remain ignored, so normal `git pull` operations preserve them. Do not force-add the live database or `.env` to Git.
+
+Back up before deploying a major upgrade:
 
 ```bash
 # Linux

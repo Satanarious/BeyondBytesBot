@@ -2,6 +2,7 @@
 
 import logging
 import os
+import shutil
 
 from dotenv import load_dotenv
 from telegram import BotCommand, Update
@@ -22,6 +23,26 @@ import media
 import rss
 
 log = logging.getLogger("bbbot")
+PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
+
+
+def ensure_runtime_files(root=None):
+    """Create local-only runtime files without overwriting existing state.
+
+    The open-source repository contains .env.example and data/.gitkeep, never
+    real credentials or a live database. db.init_db() creates/migrates the
+    actual SQLite file after the Telegram application starts.
+    """
+    root = root or PROJECT_ROOT
+    data_dir = os.path.join(root, "data")
+    os.makedirs(data_dir, exist_ok=True)
+    env_path = os.path.join(root, ".env")
+    example_path = os.path.join(root, ".env.example")
+    created = []
+    if not os.path.exists(env_path) and os.path.exists(example_path):
+        shutil.copyfile(example_path, env_path)
+        created.append(env_path)
+    return created
 
 
 async def post_init(app):
@@ -88,10 +109,13 @@ async def post_shutdown(app):
 
 
 def main():
+    created = ensure_runtime_files()
+    for path in created:
+        log.info("Created local configuration file: %s", path)
     load_dotenv()
     token = os.getenv("BOT_TOKEN")
     if not token or "your" in token.lower():
-        raise SystemExit("BOT_TOKEN is missing. Copy .env.example to .env and paste your BotFather token.")
+        raise SystemExit("BOT_TOKEN is missing. Edit the local .env file and paste your BotFather token.")
 
     app = (
         ApplicationBuilder()
