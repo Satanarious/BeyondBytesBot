@@ -21,6 +21,7 @@ import community
 import coding
 import giveaway
 import guard
+import help_command
 import media
 import recap
 import rss
@@ -74,6 +75,7 @@ async def post_init(app):
     )
 
     await app.bot.set_my_commands([
+        BotCommand("help", "Show every command with description and usage"),
         BotCommand("subscribe", "Preview and subscribe to an RSS feed"),
         BotCommand("unsubscribe", "Remove a feed: /unsubscribe <id|url>"),
         BotCommand("list", "Manage RSS sources in this topic"),
@@ -152,6 +154,7 @@ def main():
         .build()
     )
 
+    app.add_handler(CommandHandler("help", help_command.cmd_help))
     for command, callback in (
         ("updatetime", rss.cmd_updatetime),
         ("subscribe", rss.cmd_subscribe),

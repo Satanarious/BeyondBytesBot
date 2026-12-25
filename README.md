@@ -71,6 +71,8 @@ Create the bot through `@BotFather`, add it to the group, and promote it with pe
 
 All management and configuration commands are admin-only. Ordinary members can use media lookups, their own libraries and collections, trivia and bracket voting, GitHub lookups, and shared snippets. AI assistant commands, custom polls, bracket creation/advancement, and recap controls require an admin.
 
+Use `/help` to receive the complete categorized command guide, including every command's description, usage, and admin requirements. Use `/help <category>` for one section or `/help <command>` for a single command. Categories are `basics`, `media`, `community`, `coding`, `rss`, `giveaways`, and `recap`.
+
 ## Giveaway guide
 
 Run `/createnewgiveaway` in the desired topic. The wizard asks for:
