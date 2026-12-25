@@ -1,3 +1,4 @@
+import asyncio
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -34,7 +35,13 @@ class HelpCatalogTests(unittest.TestCase):
             + recap.build_handlers()
             + [digest.build_handler()]
         )
-        conversation = giveaway.build_conversation()
+        loop = asyncio.new_event_loop()
+        try:
+            asyncio.set_event_loop(loop)
+            conversation = giveaway.build_conversation()
+        finally:
+            asyncio.set_event_loop(None)
+            loop.close()
         handlers += list(conversation.entry_points) + list(conversation.fallbacks)
         for state_handlers in conversation.states.values():
             handlers += list(state_handlers)
