@@ -12,7 +12,7 @@ from telegram.constants import ParseMode
 from telegram.ext import CommandHandler
 
 import db
-from guard import check_admin, group_command
+from guard import admin_command, check_admin, group_command
 from utils import get_thread_id
 
 log = logging.getLogger("bbbot.coding")
@@ -421,8 +421,10 @@ cmd_compare = _make_ai_command(
     "Usage: /compare <technology A> vs <technology B>",
 )
 
-for _name in ("cmd_repo", "cmd_changelog", "cmd_snippet", "cmd_snippets", "cmd_explain", "cmd_review", "cmd_debug", "cmd_compare", "cmd_stash"):
+for _name in ("cmd_repo", "cmd_changelog", "cmd_snippet", "cmd_snippets", "cmd_stash"):
     globals()[_name] = group_command()(globals()[_name])
+for _name in ("cmd_explain", "cmd_review", "cmd_debug", "cmd_compare"):
+    globals()[_name] = admin_command()(globals()[_name])
 
 
 def build_handlers():

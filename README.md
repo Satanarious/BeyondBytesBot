@@ -69,7 +69,7 @@ python bot.py
 
 Create the bot through `@BotFather`, add it to the group, and promote it with permission to post in every topic. Set `BB_GROUP_ID` to the supergroup ID; otherwise the bot can auto-lock when its stored data belongs to one group.
 
-All management and configuration commands are admin-only. Ordinary members can use media lookups, their own libraries and collections, trivia and bracket voting, coding tools, and shared snippets. Custom polls, bracket creation/advancement, and recap controls require an admin.
+All management and configuration commands are admin-only. Ordinary members can use media lookups, their own libraries and collections, trivia and bracket voting, GitHub lookups, and shared snippets. AI assistant commands, custom polls, bracket creation/advancement, and recap controls require an admin.
 
 ## Giveaway guide
 
@@ -199,10 +199,10 @@ Brackets require 2, 4, 8, or 16 unique entries. Members can change their vote wh
 
 | Command | Purpose |
 |---|---|
-| `/explain [code/concept]` | Explain typed content or a replied-to message |
-| `/review [code]` | Review typed or replied-to code |
-| `/debug [error/code]` | Get structured debugging help |
-| `/compare <A> vs <B>` | Compare technologies, devices, apps, or platforms |
+| `/explain [code/concept]` | **Admin:** explain typed content or a replied-to message |
+| `/review [code]` | **Admin:** review typed or replied-to code |
+| `/debug [error/code]` | **Admin:** get structured debugging help |
+| `/compare <A> vs <B>` | **Admin:** compare technologies, devices, apps, or platforms |
 | `/repo <owner/repository>` | Show a GitHub repository summary |
 | `/changelog <owner/repository>` | Show up to five recent GitHub releases |
 | `/snippet <name>` | Retrieve a shared snippet |
@@ -226,7 +226,7 @@ Collection example:
 
 Categories are `software`, `app`, `repo`, `recommendation`, `tool`, `website`, and `other`. Collection commands show only the calling member's records. Group messages themselves remain visible to the group; sharing controls recap inclusion, not Telegram message visibility.
 
-Gemini commands use the existing `GEMINI_API_KEY`. GitHub lookups work without authentication within public rate limits; `GITHUB_TOKEN` is optional.
+The AI commands `/explain`, `/review`, `/debug`, and `/compare` are admin-only and use the existing `GEMINI_API_KEY`. GitHub lookups work without authentication within public rate limits; `GITHUB_TOKEN` is optional.
 
 ### Weekly recap
 
