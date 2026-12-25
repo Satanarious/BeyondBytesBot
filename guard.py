@@ -56,6 +56,7 @@ def auto_lock_if_possible():
     chat_ids = {s["chat_id"] for s in db.all_subscriptions()}
     raffle_chats = {r["chat_id"] for r in db.running_raffles()}
     chat_ids |= {r["chat_id"] for r in db.all_raffle_chats()}
+    chat_ids |= db.community_chat_ids()
     chat_ids |= raffle_chats
     if len(chat_ids) == 1:
         chat_id = chat_ids.pop()

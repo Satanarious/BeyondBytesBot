@@ -1,0 +1,194 @@
+[
+  {
+    "key": "anime-ghibli-01",
+    "category": "anime",
+    "question": "Which studio created Spirited Away?",
+    "options": ["Studio Ghibli", "Kyoto Animation", "Bones", "Trigger"],
+    "answer": 0,
+    "explanation": "Spirited Away was produced by Studio Ghibli."
+  },
+  {
+    "key": "anime-onepiece-01",
+    "category": "anime",
+    "question": "In One Piece, what is Luffy's crew called?",
+    "options": ["Blackbeard Pirates", "Straw Hat Pirates", "Heart Pirates", "Red Hair Pirates"],
+    "answer": 1,
+    "explanation": "Monkey D. Luffy captains the Straw Hat Pirates."
+  },
+  {
+    "key": "anime-cowboy-01",
+    "category": "anime",
+    "question": "Who is the bounty-hunting protagonist of Cowboy Bebop?",
+    "options": ["Vicious", "Jet Black", "Spike Spiegel", "Edward Wong"],
+    "answer": 2,
+    "explanation": "Spike Spiegel is the main protagonist of Cowboy Bebop."
+  },
+  {
+    "key": "movies-inception-01",
+    "category": "movies",
+    "question": "Who directed the 2010 film Inception?",
+    "options": ["Denis Villeneuve", "Christopher Nolan", "Ridley Scott", "James Cameron"],
+    "answer": 1,
+    "explanation": "Inception was written and directed by Christopher Nolan."
+  },
+  {
+    "key": "movies-matrix-01",
+    "category": "movies",
+    "question": "In The Matrix, which pill does Neo take to learn the truth?",
+    "options": ["Blue", "Green", "Yellow", "Red"],
+    "answer": 3,
+    "explanation": "Neo chooses the red pill."
+  },
+  {
+    "key": "tv-office-01",
+    "category": "tv",
+    "question": "In The Office (US), what is the name of the paper company?",
+    "options": ["Dunder Mifflin", "Sterling Cooper", "Pawnee Paper", "Wernham Hogg"],
+    "answer": 0,
+    "explanation": "The Scranton branch belongs to Dunder Mifflin."
+  },
+  {
+    "key": "tv-dark-01",
+    "category": "tv",
+    "question": "The German series Dark primarily revolves around which concept?",
+    "options": ["Time travel", "Superheroes", "Cooking contests", "Space colonization"],
+    "answer": 0,
+    "explanation": "Dark centers on time travel and its effects across generations."
+  },
+  {
+    "key": "coding-python-01",
+    "category": "coding",
+    "question": "Which Python keyword defines an anonymous function?",
+    "options": ["func", "lambda", "def", "yield"],
+    "answer": 1,
+    "explanation": "Python uses lambda for small anonymous functions."
+  },
+  {
+    "key": "coding-git-01",
+    "category": "coding",
+    "question": "Which Git command creates a new branch and switches to it?",
+    "options": ["git merge", "git clone", "git switch -c", "git fetch"],
+    "answer": 2,
+    "explanation": "git switch -c <name> creates and switches to a branch."
+  },
+  {
+    "key": "coding-bigoh-01",
+    "category": "coding",
+    "question": "What is the average time complexity of binary search on a sorted array?",
+    "options": ["O(1)", "O(log n)", "O(n)", "O(n²)"],
+    "answer": 1,
+    "explanation": "Binary search halves the remaining search interval each step."
+  },
+  {
+    "key": "comics-batman-01",
+    "category": "comics",
+    "question": "Which city does Batman primarily protect?",
+    "options": ["Metropolis", "Star City", "Gotham City", "Central City"],
+    "answer": 2,
+    "explanation": "Batman is closely associated with Gotham City."
+  },
+  {
+    "key": "comics-marvel-01",
+    "category": "comics",
+    "question": "What is Captain America's shield traditionally made from?",
+    "options": ["Adamantium", "Vibranium", "Carbonadium", "Uru"],
+    "answer": 1,
+    "explanation": "Captain America's shield is traditionally associated with vibranium."
+  },
+  {
+    "key": "manga-berserk-01",
+    "category": "manga",
+    "question": "Who created the manga Berserk?",
+    "options": ["Kentaro Miura", "Eiichiro Oda", "Rumiko Takahashi", "Osamu Tezuka"],
+    "answer": 0,
+    "explanation": "Berserk was created by Kentaro Miura."
+  },
+  {
+    "key": "manga-manhwa-01",
+    "category": "manga",
+    "question": "The term manhwa generally refers to comics originating from which country?",
+    "options": ["Japan", "China", "South Korea", "Thailand"],
+    "answer": 2,
+    "explanation": "Manhwa is the Korean term for comics and print cartoons."
+  },
+  {
+    "key": "tech-cpu-01",
+    "category": "tech",
+    "question": "What does CPU stand for?",
+    "options": ["Central Processing Unit", "Computer Power Utility", "Core Program Unit", "Central Peripheral Unit"],
+    "answer": 0,
+    "explanation": "CPU stands for Central Processing Unit."
+  },
+  {
+    "key": "tech-https-01",
+    "category": "tech",
+    "question": "Which protocol adds TLS security to HTTP?",
+    "options": ["FTP", "SSH", "HTTPS", "SMTP"],
+    "answer": 2,
+    "explanation": "HTTPS is HTTP carried over TLS."
+  },
+  {
+    "key": "windows-task-01",
+    "category": "windows",
+    "question": "Which keyboard shortcut opens Task Manager directly in Windows?",
+    "options": ["Ctrl+Shift+Esc", "Alt+F4", "Win+L", "Ctrl+Alt+End"],
+    "answer": 0,
+    "explanation": "Ctrl+Shift+Esc opens Task Manager directly."
+  },
+  {
+    "key": "mac-terminal-01",
+    "category": "mac",
+    "question": "Which native macOS application provides a command-line terminal?",
+    "options": ["Finder", "Terminal", "Keynote", "Mission Control"],
+    "answer": 1,
+    "explanation": "Terminal is the built-in macOS command-line application."
+  },
+  {
+    "key": "linux-root-01",
+    "category": "linux",
+    "question": "Which Unix-like command prints the current working directory?",
+    "options": ["cd", "ls", "pwd", "whoami"],
+    "answer": 2,
+    "explanation": "pwd prints the current working directory."
+  },
+  {
+    "key": "android-apk-01",
+    "category": "android",
+    "question": "What does APK stand for on Android?",
+    "options": ["Android Package Kit", "Application Process Kernel", "Android Program Key", "App Package Kernel"],
+    "answer": 0,
+    "explanation": "APK stands for Android Package Kit."
+  },
+  {
+    "key": "ios-swift-01",
+    "category": "ios",
+    "question": "Which Apple-developed language is commonly used for modern iOS apps?",
+    "options": ["Kotlin", "Swift", "Ruby", "Perl"],
+    "answer": 1,
+    "explanation": "Swift is Apple's modern programming language for its platforms."
+  },
+  {
+    "key": "music-tempo-01",
+    "category": "music",
+    "question": "In music, what does tempo describe?",
+    "options": ["Volume", "Pitch", "Speed", "Timbre"],
+    "answer": 2,
+    "explanation": "Tempo describes the speed at which music is performed."
+  },
+  {
+    "key": "music-frets-01",
+    "category": "music",
+    "question": "How many strings does a standard six-string guitar have?",
+    "options": ["Four", "Five", "Six", "Seven"],
+    "answer": 2,
+    "explanation": "A standard guitar has six strings."
+  },
+  {
+    "key": "wallpaper-pixel-01",
+    "category": "tech",
+    "question": "What does a digital image's resolution normally describe?",
+    "options": ["Its file name", "Its pixel dimensions", "Its color profile only", "Its compression ratio"],
+    "answer": 1,
+    "explanation": "Resolution commonly describes image dimensions such as 1920×1080 pixels."
+  }
+]

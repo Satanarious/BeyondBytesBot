@@ -610,6 +610,45 @@ async def _lookup_book(session, q):
 # ----------------------------------------------------- suggestion UX --------
 
 _SUGGEST_CACHE = {}          # qid -> {"rows", "source", "thread", "note", "expires"}
+_DETAIL_CACHE = {}           # token -> {"row", "media_type", "thread", "expires"}
+
+
+def _cache_detail(row, media_type, thread, chat_id):
+    token = uuid.uuid4().hex[:12]
+    now = time.time()
+    for old, value in list(_DETAIL_CACHE.items()):
+        if value["expires"] < now:
+            _DETAIL_CACHE.pop(old, None)
+    _DETAIL_CACHE[token] = {
+        "row": row, "media_type": media_type, "thread": thread, "chat_id": chat_id,
+        "expires": now + 86400,
+    }
+    return token
+
+
+def get_cached_detail(token):
+    entry = _DETAIL_CACHE.get(token)
+    if not entry or entry["expires"] < time.time():
+        _DETAIL_CACHE.pop(token, None)
+        return None
+    return entry
+
+
+def library_keyboard(token, rating=False):
+    if rating:
+        return InlineKeyboardMarkup([
+            [InlineKeyboardButton(str(n), callback_data=f"lib:r{n}:{token}") for n in range(1, 6)],
+            [InlineKeyboardButton(str(n), callback_data=f"lib:r{n}:{token}") for n in range(6, 11)],
+            [InlineKeyboardButton("↩ Back", callback_data=f"lib:back:{token}")],
+        ])
+    return InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton("➕ Plan", callback_data=f"lib:plan:{token}"),
+            InlineKeyboardButton("▶️ Start", callback_data=f"lib:start:{token}"),
+            InlineKeyboardButton("✅ Done", callback_data=f"lib:done:{token}"),
+        ],
+        [InlineKeyboardButton("⭐ Rate 1–10", callback_data=f"lib:rate:{token}")],
+    ])
 
 
 def _store_suggest(source, rows, thread, note):
@@ -721,10 +760,12 @@ def _detail_caption(row):
     return "\n".join(lines) or title
 
 
-async def _send_detail(context, chat_id, thread, row):
+async def _send_detail(context, chat_id, thread, row, media_type=None):
     """Detail card ladder: rich → photo+caption → plain text."""
+    media_type = media_type or row.get("_media_type") or "other"
     threaded = thread if thread and thread != 1 else None
     html = _detail_html(row)
+    reply_markup = library_keyboard(_cache_detail(row, media_type, thread, chat_id))
     try:
         await context.bot._post(
             "sendRichMessage",
@@ -732,6 +773,7 @@ async def _send_detail(context, chat_id, thread, row):
                 "chat_id": chat_id,
                 "message_thread_id": thread,
                 "rich_message": {"html": html},
+                "reply_markup": reply_markup,
             },
         )
         return "rich"
@@ -746,6 +788,7 @@ async def _send_detail(context, chat_id, thread, row):
                 chat_id=chat_id, photo=image, caption=caption,
                 parse_mode=ParseMode.HTML, message_thread_id=threaded,
                 link_preview_options=LinkPreviewOptions(is_disabled=True),
+                reply_markup=reply_markup,
             )
             return "photo"
     except Exception as exc:
@@ -754,6 +797,7 @@ async def _send_detail(context, chat_id, thread, row):
         chat_id=chat_id, message_thread_id=threaded, text=caption,
         parse_mode=ParseMode.HTML,
         link_preview_options=LinkPreviewOptions(is_disabled=True),
+        reply_markup=reply_markup,
     )
     return "text"
 
@@ -859,6 +903,7 @@ async def on_look_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.message.delete()    # list goes away once a pick is made
         except Exception:
             pass
+        row = {**row, "_media_type": source}
         mode = await _send_detail(context, update.effective_chat.id, thread, row)
         log.info("lookup detail %s idx=%d -> %s", source, idx, mode)
 
@@ -938,7 +983,7 @@ def _make_cmd(name):
             log.info("lookup %s %r -> %d suggestions (paged)", name, q, len(rows))
         except Exception as exc:
             log.info("suggestion list send failed (%s); direct card", exc)
-            await _send_detail(ctx, chat.id, thread_id, rows[0])
+            await _send_detail(ctx, chat.id, thread_id, {**rows[0], "_media_type": name})
 
     cmd.__name__ = f"cmd_{name}"
     return cmd

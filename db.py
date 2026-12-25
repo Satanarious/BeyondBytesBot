@@ -139,6 +139,89 @@ CREATE TABLE IF NOT EXISTS digest_batches (
     status TEXT NOT NULL DEFAULT 'processing',
     created_at TEXT NOT NULL, completed_at TEXT, last_error TEXT
 );
+CREATE TABLE IF NOT EXISTS media_library (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    chat_id INTEGER NOT NULL, thread_id INTEGER NOT NULL DEFAULT 1,
+    user_id INTEGER NOT NULL, display_name TEXT,
+    media_type TEXT NOT NULL, external_key TEXT NOT NULL,
+    title TEXT NOT NULL, url TEXT,
+    status TEXT NOT NULL DEFAULT 'planned',
+    progress INTEGER NOT NULL DEFAULT 0, rating INTEGER,
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+    UNIQUE(chat_id, user_id, media_type, external_key)
+);
+CREATE INDEX IF NOT EXISTS idx_media_library_user
+    ON media_library(chat_id, user_id, status, media_type);
+CREATE INDEX IF NOT EXISTS idx_media_library_updated
+    ON media_library(chat_id, updated_at);
+CREATE TABLE IF NOT EXISTS snippets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    chat_id INTEGER NOT NULL, thread_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL, display_name TEXT,
+    name TEXT NOT NULL COLLATE NOCASE, language TEXT NOT NULL DEFAULT '',
+    code TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+    UNIQUE(chat_id, thread_id, name)
+);
+CREATE TABLE IF NOT EXISTS personal_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    chat_id INTEGER NOT NULL, thread_id INTEGER NOT NULL DEFAULT 1,
+    user_id INTEGER NOT NULL, display_name TEXT, category TEXT NOT NULL,
+    name TEXT NOT NULL COLLATE NOCASE, url TEXT, notes TEXT,
+    shared INTEGER NOT NULL DEFAULT 0, shared_at TEXT,
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+    UNIQUE(chat_id, user_id, category, name)
+);
+CREATE INDEX IF NOT EXISTS idx_personal_items_shared
+    ON personal_items(chat_id, shared, shared_at);
+CREATE TABLE IF NOT EXISTS trivia_sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    chat_id INTEGER NOT NULL, thread_id INTEGER NOT NULL,
+    poll_id TEXT NOT NULL UNIQUE, question_key TEXT NOT NULL,
+    category TEXT NOT NULL, correct_option INTEGER NOT NULL,
+    created_by INTEGER NOT NULL, created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_trivia_sessions_chat
+    ON trivia_sessions(chat_id, id);
+CREATE TABLE IF NOT EXISTS trivia_answers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id INTEGER NOT NULL REFERENCES trivia_sessions(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL, display_name TEXT,
+    option_id INTEGER NOT NULL, correct INTEGER NOT NULL,
+    answered_at TEXT NOT NULL,
+    UNIQUE(session_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS quiz_scores (
+    chat_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
+    display_name TEXT, correct INTEGER NOT NULL DEFAULT 0,
+    total INTEGER NOT NULL DEFAULT 0, current_streak INTEGER NOT NULL DEFAULT 0,
+    best_streak INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL,
+    PRIMARY KEY(chat_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS brackets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    chat_id INTEGER NOT NULL, thread_id INTEGER NOT NULL,
+    title TEXT NOT NULL, entries_json TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'running',
+    current_round INTEGER NOT NULL DEFAULT 1,
+    current_match INTEGER NOT NULL DEFAULT 1,
+    winner TEXT, created_by INTEGER NOT NULL,
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS bracket_matches (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    bracket_id INTEGER NOT NULL REFERENCES brackets(id) ON DELETE CASCADE,
+    round INTEGER NOT NULL, position INTEGER NOT NULL,
+    option_a TEXT NOT NULL, option_b TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open', winner TEXT,
+    message_id INTEGER, created_at TEXT NOT NULL, completed_at TEXT,
+    UNIQUE(bracket_id, round, position)
+);
+CREATE TABLE IF NOT EXISTS bracket_votes (
+    match_id INTEGER NOT NULL REFERENCES bracket_matches(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL, choice INTEGER NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY(match_id, user_id)
+);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS participants (
     raffle_id INTEGER NOT NULL REFERENCES raffles(id) ON DELETE CASCADE,
@@ -220,6 +303,7 @@ def init_db():
             "batch_id": "INTEGER", "position": "INTEGER", "summary": "TEXT",
             "updated_at": "TEXT",
         })
+        _ensure_columns("personal_items", {"display_name": "TEXT"})
         _conn().execute(
             "CREATE INDEX IF NOT EXISTS idx_pending_delivery "
             "ON pending_articles(delivery_kind,status,chat_id,thread_id)"
@@ -1066,3 +1150,355 @@ def add_audit(raffle_id, event, actor_id=None, details=None):
 
 def raffle_audit(raffle_id):
     return _run("SELECT * FROM giveaway_audit WHERE raffle_id=? ORDER BY id", (raffle_id,), all_rows=True) or []
+
+
+# ------------------------------------------------------- community library ---
+
+def save_media_item(chat_id, thread_id, user_id, display_name, media_type,
+                    external_key, title, url=None, status=None, progress=None, rating=None):
+    now = iso_now()
+    with _LOCK:
+        existing = _conn().execute(
+            "SELECT * FROM media_library WHERE chat_id=? AND user_id=? AND media_type=? AND external_key=?",
+            (chat_id, user_id, media_type, external_key),
+        ).fetchone()
+        if existing:
+            fields = {
+                "thread_id": thread_id, "display_name": display_name,
+                "title": title, "url": url, "updated_at": now,
+            }
+            if status is not None:
+                fields["status"] = status
+            if progress is not None:
+                fields["progress"] = max(0, int(progress))
+            if rating is not None:
+                fields["rating"] = int(rating)
+            assignments = ",".join(f"{key}=?" for key in fields)
+            _conn().execute(
+                f"UPDATE media_library SET {assignments} WHERE id=?",
+                (*fields.values(), existing["id"]),
+            )
+            item_id = existing["id"]
+        else:
+            cur = _conn().execute(
+                "INSERT INTO media_library(chat_id,thread_id,user_id,display_name,media_type,"
+                "external_key,title,url,status,progress,rating,created_at,updated_at) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (chat_id, thread_id, user_id, display_name, media_type, external_key,
+                 title, url, status or "planned", max(0, int(progress or 0)), rating, now, now),
+            )
+            item_id = cur.lastrowid
+        _conn().commit()
+        row = _conn().execute("SELECT * FROM media_library WHERE id=?", (item_id,)).fetchone()
+        return dict(row)
+
+
+def community_chat_ids():
+    rows = _run(
+        "SELECT chat_id FROM media_library UNION SELECT chat_id FROM snippets "
+        "UNION SELECT chat_id FROM personal_items UNION SELECT chat_id FROM trivia_sessions "
+        "UNION SELECT chat_id FROM brackets",
+        all_rows=True,
+    ) or []
+    return {row["chat_id"] for row in rows}
+
+
+def media_items(chat_id, user_id, status=None, media_type=None, limit=100):
+    sql = "SELECT * FROM media_library WHERE chat_id=? AND user_id=?"
+    params = [chat_id, user_id]
+    if status:
+        sql += " AND status=?"
+        params.append(status)
+    if media_type:
+        sql += " AND media_type=?"
+        params.append(media_type)
+    sql += " ORDER BY updated_at DESC LIMIT ?"
+    params.append(limit)
+    return _run(sql, tuple(params), all_rows=True) or []
+
+
+def find_media_item(chat_id, user_id, title):
+    return _run(
+        "SELECT * FROM media_library WHERE chat_id=? AND user_id=? AND lower(title)=lower(?) "
+        "ORDER BY updated_at DESC LIMIT 1", (chat_id, user_id, title.strip()), one=True,
+    )
+
+
+def media_favorites(chat_id, media_type=None, since=None, limit=5, exclude_user=None):
+    sql = (
+        "SELECT m.media_type,m.external_key,m.title,m.url,AVG(m.rating) AS average,"
+        "COUNT(m.rating) AS ratings FROM media_library m "
+        "WHERE m.chat_id=? AND m.rating IS NOT NULL"
+    )
+    params = [chat_id]
+    if media_type:
+        sql += " AND m.media_type=?"
+        params.append(media_type)
+    if since:
+        sql += " AND m.updated_at>=?"
+        params.append(since)
+    if exclude_user is not None:
+        sql += (
+            " AND NOT EXISTS(SELECT 1 FROM media_library mine WHERE mine.chat_id=m.chat_id "
+            "AND mine.user_id=? AND mine.media_type=m.media_type AND mine.external_key=m.external_key)"
+        )
+        params.append(exclude_user)
+    sql += " GROUP BY m.media_type,m.external_key,m.title,m.url ORDER BY average DESC,ratings DESC,m.title LIMIT ?"
+    params.append(limit)
+    return _run(sql, tuple(params), all_rows=True) or []
+
+
+# ---------------------------------------------------------------- snippets ---
+
+def save_snippet(chat_id, thread_id, user_id, display_name, name, language, code, allow_replace=False):
+    now = iso_now()
+    with _LOCK:
+        existing = _conn().execute(
+            "SELECT id,user_id FROM snippets WHERE chat_id=? AND thread_id=? AND name=?",
+            (chat_id, thread_id, name),
+        ).fetchone()
+        if existing and existing["user_id"] != user_id and not allow_replace:
+            return None
+        if existing:
+            _conn().execute(
+                "UPDATE snippets SET language=?,code=?,updated_at=? WHERE id=?",
+                (language, code, now, existing["id"]),
+            )
+            item_id = existing["id"]
+        else:
+            cur = _conn().execute(
+                "INSERT INTO snippets(chat_id,thread_id,user_id,display_name,name,language,code,"
+                "created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)",
+                (chat_id, thread_id, user_id, display_name, name, language, code, now, now),
+            )
+            item_id = cur.lastrowid
+        _conn().commit()
+    return item_id
+
+
+def get_snippet(chat_id, thread_id, name):
+    return _run(
+        "SELECT * FROM snippets WHERE chat_id=? AND thread_id=? AND name=?",
+        (chat_id, thread_id, name), one=True,
+    )
+
+
+def snippets_for_topic(chat_id, thread_id, limit=50):
+    return _run(
+        "SELECT * FROM snippets WHERE chat_id=? AND thread_id=? ORDER BY updated_at DESC LIMIT ?",
+        (chat_id, thread_id, limit), all_rows=True,
+    ) or []
+
+
+def delete_snippet(chat_id, thread_id, name, user_id, is_admin=False):
+    sql = "DELETE FROM snippets WHERE chat_id=? AND thread_id=? AND name=?"
+    params = [chat_id, thread_id, name]
+    if not is_admin:
+        sql += " AND user_id=?"
+        params.append(user_id)
+    return _run(sql, tuple(params)).rowcount > 0
+
+
+# -------------------------------------------------------- personal collections ---
+
+def save_personal_item(chat_id, thread_id, user_id, display_name, category, name, url=None, notes=None):
+    now = iso_now()
+    _run(
+        "INSERT INTO personal_items(chat_id,thread_id,user_id,display_name,category,name,url,notes,created_at,updated_at) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(chat_id,user_id,category,name) DO UPDATE SET "
+        "thread_id=excluded.thread_id,display_name=excluded.display_name,url=excluded.url,"
+        "notes=excluded.notes,updated_at=excluded.updated_at",
+        (chat_id, thread_id, user_id, display_name, category, name, url, notes, now, now),
+    )
+    return _run(
+        "SELECT * FROM personal_items WHERE chat_id=? AND user_id=? AND category=? AND name=?",
+        (chat_id, user_id, category, name), one=True,
+    )
+
+
+def personal_items(chat_id, user_id, category=None, query=None, limit=100):
+    sql = "SELECT * FROM personal_items WHERE chat_id=? AND user_id=?"
+    params = [chat_id, user_id]
+    if category:
+        sql += " AND category=?"
+        params.append(category)
+    if query:
+        sql += " AND (lower(name) LIKE ? OR lower(coalesce(notes,'')) LIKE ?)"
+        term = f"%{query.lower()}%"
+        params.extend([term, term])
+    sql += " ORDER BY category,name LIMIT ?"
+    params.append(limit)
+    return _run(sql, tuple(params), all_rows=True) or []
+
+
+def get_personal_item(item_id, chat_id, user_id):
+    return _run(
+        "SELECT * FROM personal_items WHERE id=? AND chat_id=? AND user_id=?",
+        (item_id, chat_id, user_id), one=True,
+    )
+
+
+def delete_personal_item(item_id, chat_id, user_id):
+    return _run(
+        "DELETE FROM personal_items WHERE id=? AND chat_id=? AND user_id=?",
+        (item_id, chat_id, user_id),
+    ).rowcount > 0
+
+
+def share_personal_item(item_id, chat_id, thread_id, user_id, shared=True):
+    now = iso_now()
+    cur = _run(
+        "UPDATE personal_items SET shared=?,shared_at=?,thread_id=?,updated_at=? "
+        "WHERE id=? AND chat_id=? AND user_id=?",
+        (int(shared), now if shared else None, thread_id, now, item_id, chat_id, user_id),
+    )
+    return cur.rowcount > 0
+
+
+# ------------------------------------------------------------------- trivia ---
+
+def create_trivia_session(chat_id, thread_id, poll_id, question_key, category, correct_option, user_id):
+    return _run(
+        "INSERT INTO trivia_sessions(chat_id,thread_id,poll_id,question_key,category,correct_option,"
+        "created_by,created_at) VALUES(?,?,?,?,?,?,?,?)",
+        (chat_id, thread_id, poll_id, question_key, category, correct_option, user_id, iso_now()),
+    ).lastrowid
+
+
+def trivia_session_by_poll(poll_id):
+    return _run("SELECT * FROM trivia_sessions WHERE poll_id=?", (poll_id,), one=True)
+
+
+def recent_trivia_keys(chat_id, limit=20):
+    return {
+        row["question_key"] for row in _run(
+            "SELECT question_key FROM trivia_sessions WHERE chat_id=? ORDER BY id DESC LIMIT ?",
+            (chat_id, limit), all_rows=True,
+        ) or []
+    }
+
+
+def record_trivia_answer(poll_id, user_id, display_name, option_id):
+    now = iso_now()
+    with _LOCK:
+        session = _conn().execute("SELECT * FROM trivia_sessions WHERE poll_id=?", (poll_id,)).fetchone()
+        if not session:
+            return None
+        correct = int(option_id == session["correct_option"])
+        cur = _conn().execute(
+            "INSERT OR IGNORE INTO trivia_answers(session_id,user_id,display_name,option_id,correct,answered_at) "
+            "VALUES(?,?,?,?,?,?)",
+            (session["id"], user_id, display_name, option_id, correct, now),
+        )
+        if not cur.rowcount:
+            _conn().commit()
+            return False
+        score = _conn().execute(
+            "SELECT * FROM quiz_scores WHERE chat_id=? AND user_id=?",
+            (session["chat_id"], user_id),
+        ).fetchone()
+        streak = (score["current_streak"] + 1 if correct else 0) if score else (1 if correct else 0)
+        best = max(streak, score["best_streak"] if score else 0)
+        _conn().execute(
+            "INSERT INTO quiz_scores(chat_id,user_id,display_name,correct,total,current_streak,best_streak,updated_at) "
+            "VALUES(?,?,?,?,1,?,?,?) ON CONFLICT(chat_id,user_id) DO UPDATE SET "
+            "display_name=excluded.display_name,correct=quiz_scores.correct+excluded.correct,"
+            "total=quiz_scores.total+1,current_streak=excluded.current_streak,"
+            "best_streak=excluded.best_streak,updated_at=excluded.updated_at",
+            (session["chat_id"], user_id, display_name, correct, streak, best, now),
+        )
+        _conn().commit()
+        return {"correct": bool(correct), "chat_id": session["chat_id"], "thread_id": session["thread_id"]}
+
+
+def quiz_leaderboard(chat_id, limit=10):
+    return _run(
+        "SELECT * FROM quiz_scores WHERE chat_id=? ORDER BY correct DESC,best_streak DESC,total ASC LIMIT ?",
+        (chat_id, limit), all_rows=True,
+    ) or []
+
+
+# ------------------------------------------------------------------ brackets ---
+
+def create_bracket(chat_id, thread_id, title, entries, user_id):
+    now = iso_now()
+    cur = _run(
+        "INSERT INTO brackets(chat_id,thread_id,title,entries_json,created_by,created_at,updated_at) "
+        "VALUES(?,?,?,?,?,?,?)",
+        (chat_id, thread_id, title, json.dumps(entries), user_id, now, now),
+    )
+    return cur.lastrowid
+
+
+def get_bracket(bracket_id):
+    return _run("SELECT * FROM brackets WHERE id=?", (bracket_id,), one=True)
+
+
+def active_bracket(chat_id, thread_id):
+    return _run(
+        "SELECT * FROM brackets WHERE chat_id=? AND thread_id=? AND status='running' "
+        "ORDER BY id DESC LIMIT 1", (chat_id, thread_id), one=True,
+    )
+
+
+def create_bracket_match(bracket_id, round_number, position, option_a, option_b):
+    return _run(
+        "INSERT INTO bracket_matches(bracket_id,round,position,option_a,option_b,created_at) VALUES(?,?,?,?,?,?)",
+        (bracket_id, round_number, position, option_a, option_b, iso_now()),
+    ).lastrowid
+
+
+def get_bracket_match(match_id):
+    return _run("SELECT * FROM bracket_matches WHERE id=?", (match_id,), one=True)
+
+
+def current_bracket_match(bracket_id):
+    return _run(
+        "SELECT * FROM bracket_matches WHERE bracket_id=? AND status='open' "
+        "ORDER BY round DESC,position DESC LIMIT 1", (bracket_id,), all_rows=False, one=True,
+    )
+
+
+def bracket_matches(bracket_id):
+    return _run(
+        "SELECT * FROM bracket_matches WHERE bracket_id=? ORDER BY round,position",
+        (bracket_id,), all_rows=True,
+    ) or []
+
+
+def set_bracket_match_message(match_id, message_id):
+    _run("UPDATE bracket_matches SET message_id=? WHERE id=?", (message_id, match_id))
+
+
+def bracket_vote_counts(match_id):
+    return _run(
+        "SELECT choice,COUNT(*) AS votes FROM bracket_votes WHERE match_id=? GROUP BY choice",
+        (match_id,), all_rows=True,
+    ) or []
+
+
+def vote_bracket_match(match_id, user_id, choice):
+    _run(
+        "INSERT INTO bracket_votes(match_id,user_id,choice,updated_at) VALUES(?,?,?,?) "
+        "ON CONFLICT(match_id,user_id) DO UPDATE SET choice=excluded.choice,updated_at=excluded.updated_at",
+        (match_id, user_id, int(choice), iso_now()),
+    )
+    return bracket_vote_counts(match_id)
+
+
+def close_bracket_match(match_id, winner):
+    cur = _run(
+        "UPDATE bracket_matches SET status='closed',winner=?,completed_at=? WHERE id=? AND status='open'",
+        (winner, iso_now(), match_id),
+    )
+    return cur.rowcount > 0
+
+
+def update_bracket(bracket_id, **fields):
+    allowed = {"status", "current_round", "current_match", "winner"}
+    values = {key: value for key, value in fields.items() if key in allowed}
+    values["updated_at"] = iso_now()
+    _run(
+        f"UPDATE brackets SET {','.join(f'{key}=?' for key in values)} WHERE id=?",
+        (*values.values(), bracket_id),
+    )

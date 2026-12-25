@@ -17,9 +17,12 @@ from telegram.ext import (
 
 import db
 import digest
+import community
+import coding
 import giveaway
 import guard
 import media
+import recap
 import rss
 
 log = logging.getLogger("bbbot")
@@ -61,11 +64,13 @@ async def post_init(app):
     locked = guard.auto_lock_if_possible()
     log.info("group lock: %s", locked or "not locked")
     digest_hhmm = digest.reschedule_digest(app.job_queue)
+    recap_day, recap_hhmm = recap.reschedule_recap(app.job_queue)
     restored_digests = digest.restore_digest_retries(app.job_queue)
     restored = giveaway.restore_giveaways(app.job_queue)
     log.info(
-        "BBbot ready | RSS %ss | digest %s UTC | restored giveaways %s | digest retries %s | Gemini key %s",
-        interval, digest_hhmm, restored, restored_digests, "loaded" if os.getenv("GEMINI_API_KEY") else "missing",
+        "BBbot ready | RSS %ss | digest %s UTC | recap %s %s UTC | restored giveaways %s | digest retries %s | Gemini key %s",
+        interval, digest_hhmm, recap_day, recap_hhmm, restored, restored_digests,
+        "loaded" if os.getenv("GEMINI_API_KEY") else "missing",
     )
 
     await app.bot.set_my_commands([
@@ -101,6 +106,27 @@ async def post_init(app):
         BotCommand("books", "Book info: /books <title>"),
         BotCommand("comics", "Comic info: /comics <title>"),
         BotCommand("tmdb", "Movies & TV: /tmdb <title>"),
+        BotCommand("mylist", "Your media library and progress"),
+        BotCommand("rate", "Rate a title: /rate <title> <1-10>"),
+        BotCommand("progress", "Update episode/chapter progress"),
+        BotCommand("groupfavorites", "See community-rated favorites"),
+        BotCommand("recommend", "Get community-powered recommendations"),
+        BotCommand("roulette", "Pick something from your planned list"),
+        BotCommand("poll", "Create a poll: /poll <q> | <a> | <b>"),
+        BotCommand("trivia", "Start a scored trivia quiz"),
+        BotCommand("quizleaderboard", "Show trivia scores and streaks"),
+        BotCommand("bracket", "Manage or view a community tournament"),
+        BotCommand("repo", "GitHub repository info: /repo <owner/repo>"),
+        BotCommand("changelog", "Recent GitHub releases"),
+        BotCommand("snippet", "Save, retrieve, or delete a code snippet"),
+        BotCommand("snippets", "List shared snippets in this topic"),
+        BotCommand("explain", "Explain replied-to code or a concept"),
+        BotCommand("review", "Review code for bugs and improvements"),
+        BotCommand("debug", "Get structured debugging help"),
+        BotCommand("compare", "Compare technologies or platforms"),
+        BotCommand("stash", "Manage personal app/software/repo collections"),
+        BotCommand("recapnow", "Post the last seven days' community recap"),
+        BotCommand("recaptime", "Set weekly recap day and UTC time"),
     ])
 
 
@@ -156,6 +182,12 @@ def main():
     app.add_handler(CommandHandler("digestnow", digest.cmd_digestnow))
     app.add_handler(giveaway.build_conversation())  # group 0
     for handler in media.build_handlers():
+        app.add_handler(handler)
+    for handler in community.build_handlers():
+        app.add_handler(handler)
+    for handler in coding.build_handlers():
+        app.add_handler(handler)
+    for handler in recap.build_handlers():
         app.add_handler(handler)
 
     app.add_handler(CallbackQueryHandler(  # group 1

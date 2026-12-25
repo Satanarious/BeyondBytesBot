@@ -1,6 +1,6 @@
 # BBbot — BeyondBytes Bot
 
-BBbot is a Telegram bot for a single supergroup with forum topics. It provides configurable, auditable giveaways and per-topic RSS delivery with instant alerts, breaking-news triggers, and article-aware daily AI digests.
+BBbot is a Telegram bot for a single supergroup with forum topics. It provides configurable, auditable giveaways, per-topic RSS delivery with instant alerts and AI digests, media libraries and ratings, community games, coding tools, personal collections, and automated weekly community recaps.
 
 All state is stored in SQLite at `data/bbbot.db`. Existing databases are migrated automatically and existing commands remain available.
 
@@ -33,6 +33,26 @@ All state is stored in SQLite at `data/bbbot.db`. Existing databases are migrate
 - Rich-message delivery when supported, with per-item photo/text fallback. Successful items are acknowledged individually and only unsuccessful items are retried.
 - Public-network-only URL validation, redirect validation, response-size limits, and private/loopback address blocking.
 
+### Media libraries and community activity
+
+- Action buttons on anime, manga/manhwa/manhua, movie/TV, comic, and book cards save planned, in-progress, and completed items or ratings.
+- Per-member progress, 1–10 ratings, community favorites, recommendations, and backlog roulette persist in SQLite.
+- Native anonymous polls, categorized trivia quizzes, duplicate-answer protection, cumulative scores, and streak leaderboards.
+- Admin-created 2/4/8/16-entry bracket tournaments with one changeable vote per member per match and admin-controlled advancement.
+
+### Coding tools and personal collections
+
+- Reply-to-code Gemini commands for explanations, reviews, and debugging, plus technology comparisons.
+- GitHub repository cards and recent-release changelogs, with an optional token for higher API limits.
+- Per-topic shared code snippets with owner/admin replacement and deletion permissions.
+- Per-member software, app, repository, tool, website, and recommendation collections. Items enter community recaps only after explicit sharing.
+
+### Weekly community recap
+
+- Configurable weekly UTC schedule; Sunday at 18:00 UTC by default.
+- Includes library activity, newly rated favorites, weekly trivia leaders, new shared snippets, bracket champions, and explicitly shared collection items.
+- Posts to the General topic only when there is activity, supports an admin preview in any topic, restores its schedule after restarts, and retries failed delivery.
+
 ## Quick start
 
 Requirements: Python 3.10+ and a Telegram supergroup with Topics enabled.
@@ -49,7 +69,7 @@ python bot.py
 
 Create the bot through `@BotFather`, add it to the group, and promote it with permission to post in every topic. Set `BB_GROUP_ID` to the supergroup ID; otherwise the bot can auto-lock when its stored data belongs to one group.
 
-All management commands are admin-only. Ordinary members can use Join, Leave, winner-claim buttons, and the media lookup commands.
+All management and configuration commands are admin-only. Ordinary members can use media lookups, their own libraries and collections, trivia and bracket voting, coding tools, and shared snippets. Custom polls, bracket creation/advancement, and recap controls require an admin.
 
 ## Giveaway guide
 
@@ -143,6 +163,77 @@ Override one feed, or return it to the topic default:
 
 Include filters restrict all collected stories. Exclude filters are applied next. Breaking keywords only control immediate delivery when the effective mode is `breaking`.
 
+## Community and coding guide
+
+### Libraries, ratings, and games
+
+Media detail cards include **Plan**, **Start**, **Done**, and **Rate** buttons. These in-memory card buttons expire after 24 hours or a restart; run the search again if Telegram reports an expired card.
+
+| Command | Purpose |
+|---|---|
+| `/mylist` or `/library` | Show your saved titles, status, progress, and ratings |
+| `/rate <title> <1–10>` | Rate a title manually |
+| `/progress <title> <number>` | Set episode/chapter progress and mark it in progress |
+| `/groupfavorites [type]` | Show aggregated community ratings |
+| `/recommend [type]` | Show community-rated titles not already in your library |
+| `/roulette [type]` | Pick a random title from your planned list |
+| `/trivia [category]` | Start a non-anonymous scored Telegram quiz |
+| `/quizleaderboard` | Show cumulative correct answers and best streaks |
+| `/bracket status` | Show the current tournament match and voting buttons |
+
+Media types are `anime`, `eac`, `comic`, `book`, `tmdb`, and `other`. Trivia categories are `anime`, `movies`, `tv`, `coding`, `comics`, `manga`, `tech`, `windows`, `mac`, `linux`, `android`, `ios`, and `music`.
+
+Admins can create polls and brackets:
+
+```text
+/poll Best movie this year? | Movie A | Movie B | Movie C
+/bracket create Best anime | A | B | C | D
+/bracket close
+/bracket close a
+/bracket cancel
+```
+
+Brackets require 2, 4, 8, or 16 unique entries. Members can change their vote while a match is open. `/bracket close a` or `b` resolves a tie; without a tie-break, the higher-vote entry advances.
+
+### Coding and collections
+
+| Command | Purpose |
+|---|---|
+| `/explain [code/concept]` | Explain typed content or a replied-to message |
+| `/review [code]` | Review typed or replied-to code |
+| `/debug [error/code]` | Get structured debugging help |
+| `/compare <A> vs <B>` | Compare technologies, devices, apps, or platforms |
+| `/repo <owner/repository>` | Show a GitHub repository summary |
+| `/changelog <owner/repository>` | Show up to five recent GitHub releases |
+| `/snippet <name>` | Retrieve a shared snippet |
+| `/snippets` | List snippets in the current topic |
+| `/snippet save <name> <code>` | Save inline code |
+| `/snippet save <name> [language]` | Save replied-to code with an optional language |
+| `/snippet delete <name>` | Delete your snippet; admins can delete any snippet |
+| `/stash` | List your personal collection |
+| `/stash <category>` | Filter your collection by category |
+| `/stash search <text>` | Search your own names and notes |
+| `/stash remove <id>` | Remove your own collection item |
+| `/stash share <id>` | Post and include an item in shared recap recommendations |
+| `/stash unshare <id>` | Keep an item personal and exclude it from future recaps |
+
+Collection example:
+
+```text
+/stash add app Signal | https://signal.org | Private messaging
+/stash add repo python/cpython | https://github.com/python/cpython | Python source
+```
+
+Categories are `software`, `app`, `repo`, `recommendation`, `tool`, `website`, and `other`. Collection commands show only the calling member's records. Group messages themselves remain visible to the group; sharing controls recap inclusion, not Telegram message visibility.
+
+Gemini commands use the existing `GEMINI_API_KEY`. GitHub lookups work without authentication within public rate limits; `GITHUB_TOKEN` is optional.
+
+### Weekly recap
+
+`/recapnow` posts the last seven days of activity in the current topic. `/recaptime` displays the schedule; `/recaptime friday 20:30` changes it to Friday at 20:30 UTC. Both commands are admin-only.
+
+The scheduled recap posts in General and skips completely quiet weeks. Personal collection entries are excluded unless their owner used `/stash share`.
+
 ## Configuration
 
 `.env.example` documents all options. The important settings are:
@@ -158,6 +249,9 @@ Include filters restrict all collected stories. Exclude filters are applied next
 | `GIVEAWAY_PIN_RESULTS` | `0` | Pin the final result message when the bot has pin permission |
 | `GEMINI_API_KEY` | optional | Enables AI summaries; fallback works without it |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Primary Gemini model |
+| `GITHUB_TOKEN` | optional | Higher public GitHub API rate limits |
+| `RECAP_DAY` | `sunday` | Initial weekly recap weekday |
+| `RECAP_TIME` | `18:00` | Initial weekly recap UTC time |
 | `DIGEST_GAP_SECONDS` | `90` | Delay between topics during scheduled digests |
 
 Do not enable private-network fetching on a bot exposed to untrusted administrators. Redirect destinations and DNS results are checked on every request; feed, article, and error responses are size-bounded.
@@ -209,4 +303,4 @@ python -m unittest discover -s tests -v
 python -m compileall -q .
 ```
 
-Tests use isolated in-memory SQLite databases. They cover legacy migrations, atomic multi-winner draws, deadlines and rerolls, job-name isolation, URL normalization and SSRF blocking, feed filters and cross-feed deduplication, quiet hours, source diversity, and partial digest retries. No live Telegram token or external network is required.
+Tests use isolated in-memory SQLite databases. They cover legacy migrations, atomic multi-winner draws, deadlines and rerolls, job-name isolation, URL normalization and SSRF blocking, feed filters and cross-feed deduplication, quiet hours, source diversity, partial digest retries, media libraries and ratings, trivia scoring, bracket votes, snippet permissions, personal collections, and weekly recap generation/scheduling. No live Telegram token or external network is required.
